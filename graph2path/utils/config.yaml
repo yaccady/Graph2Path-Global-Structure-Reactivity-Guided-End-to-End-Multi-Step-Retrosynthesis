@@ -1,0 +1,47 @@
+context:
+  building_blocks: data/1000s/building_blocks_uspto_top1000_templates.csv
+  random_state: 42
+  templates_library: data/the_other/uspto_template_library_corrr_all.csv
+  templates_path: data/1000s/uspto_routes_top1000_general_templates.pickle
+dataset:
+  action_dim: 584
+  drop_duplicates: true
+  fp_dim: 1024
+  n_in_state: 2
+  routes_path: data/final_data/1_uspto_routes_processed.json
+  shuffle: true
+  synthetic_routes_path: false
+  valid_set: random_split
+evaluation:
+  batch_size: 150
+  beam_width: 1
+  eval_n_batches: 10
+  eval_routes_frequency: 100
+  max_depth: 6
+  test_frac: 0.1
+  sort_on: trajectory_prob
+model:
+  action_tanh: false
+  activation_function: relu
+  attn_pdrop: 0.02
+  embd_pdrop: 0.2
+  hidden_size: 256
+  max_ep_len: 20
+  n_heads: 4
+  n_layers: 26
+  resid_pdrop: 0.08
+optimizer:
+  lr: 0.211
+  momentum: 0.98
+reward:
+  building_block_reward_factor: 0
+  building_block_scale_with_depth: 2
+  dead_end_reward_factor: -2
+  dead_end_scale_with_depth: 2
+  intermediate_reward_factor: -2
+  intermediate_scale_with_depth: 1
+train:
+  batch_size: 128
+  loss: crossEntropyLoss
+  n_epochs: 200
+  results_path: results
