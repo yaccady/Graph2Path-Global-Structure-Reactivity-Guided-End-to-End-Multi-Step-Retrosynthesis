@@ -7,12 +7,10 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
-from transformers import DecisionTransformerConfig
-
-from retrosynformer.graph_transformer import GraphDecisionTransformer
-from retrosynformer.data import RouteDatasetTorch, collate_fn
-from retrosynformer.trainer import RetroTrainer
-from retrosynformer.utils import evaluation, reward_functions, utils
+from .graph_transformer import GraphDecisionTransformer
+from .data import RouteDatasetTorch, collate_fn
+from .trainer import RetroTrainer
+from .utils import evaluation, reward_functions, utils
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -181,30 +179,14 @@ def create_dataloaders(datasets, config, shuffle=False):
 
 
 def init_model(config, model_path=None):
-    """
-    Initializes the model based on the provided configuration.
-    This function is now simplified to handle the config-driven GraphDecisionTransformer.
-    """
-    # The model name can be used to switch between different architectures if needed in the future.
     model_name = config.get("model", {}).get("name", "GraphDecisionTransformer")
+    if model_name != "GraphDecisionTransformer":
+        raise ValueError(
+            "The paper-aligned training entry point requires "
+            "model.name='GraphDecisionTransformer'."
+        )
 
-    if model_name == "GraphDecisionTransformer":
-        # The GraphDecisionTransformer is now self-contained and only needs the global config dict.
-        model = GraphDecisionTransformer(config)
-    else:
-        # Provide a fallback for the original DecisionTransformer or other potential models.
-        # This part of the logic remains unchanged.
-        dt_config = DecisionTransformerConfig()
-        dt_config.act_dim = config["dataset"]["action_dim"]
-        dt_config.state_dim = config["model"]["hidden_size"]
-        dt_config.max_ep_len = config["model"]["max_ep_len"]
-        dt_config.hidden_size = config["model"]["hidden_size"]
-        dt_config.n_layers = config["model"]["n_layers"]
-        dt_config.n_heads = config["model"]["n_heads"]
-        dt_config.activation_function = config["model"]["activation_function"]
-        dt_config.action_tanh = config["model"]["action_tanh"]
-        model = DecisionTransformerModel(dt_config)
-
+    model = GraphDecisionTransformer(config)
     if model_path:
         model.load_state_dict(torch.load(model_path, map_location=torch.device(DEVICE)))
         
@@ -257,4 +239,4 @@ if __name__ == "__main__":
     main(
         config_path=args.config_path,
     )
-#python retrosynformer/runner.py -c results/config.yaml
+# python -m graph2path.runner -c results/config.yaml

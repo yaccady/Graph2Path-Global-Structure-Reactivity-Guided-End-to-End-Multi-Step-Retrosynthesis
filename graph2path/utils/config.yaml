@@ -1,6 +1,7 @@
 context:
   building_blocks: data/1000s/building_blocks_uspto_top1000_templates.csv
   random_state: 42
+  signature_library_path: data/1000s/center_signatures.json
   templates_library: data/the_other/uspto_template_library_corrr_all.csv
   templates_path: data/1000s/uspto_routes_top1000_general_templates.pickle
 dataset:
@@ -14,25 +15,37 @@ dataset:
   valid_set: random_split
 evaluation:
   batch_size: 150
-  beam_width: 1
+  beam_width: 50
   eval_n_batches: 10
   eval_routes_frequency: 100
   max_depth: 6
+  mu: 0.5
+  debug_prior_score: false
   test_frac: 0.1
   sort_on: trajectory_prob
 model:
+  name: GraphDecisionTransformer
+  gnn_type: chemical_gat
+  gnn_hidden_size: 256
+  gnn_depth: 3
+  gnn_heads: 4
+  gnn_dropout: 0.5
+  transformer_dropout: 0.5
+  use_bde_as_feature: false
+  use_electronegativity_as_feature: false
   action_tanh: false
   activation_function: relu
   attn_pdrop: 0.02
   embd_pdrop: 0.2
   hidden_size: 256
-  max_ep_len: 20
-  n_heads: 4
-  n_layers: 26
+  max_ep_len: 10
+  n_heads: 8
+  n_layers: 6
   resid_pdrop: 0.08
+  tau: 1.0
 optimizer:
-  lr: 0.211
-  momentum: 0.98
+  lr: 0.0001
+  weight_decay: 0.0001
 reward:
   building_block_reward_factor: 0
   building_block_scale_with_depth: 2
@@ -41,7 +54,14 @@ reward:
   intermediate_reward_factor: -2
   intermediate_scale_with_depth: 1
 train:
-  batch_size: 128
+  batch_size: 64
   loss: crossEntropyLoss
   n_epochs: 200
   results_path: results
+  device: cuda
+  patience: 10
+  use_learned_reward: false
+  accessibility_predictor_path: reward/accessibility_predictor.pth
+  lambda_atom: 1
+  lambda_bond: 1
+  activity_threshold: 0.1

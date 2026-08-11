@@ -14,34 +14,38 @@ dataset:
   valid_set: n1+n5
 evaluation:
   batch_size: 150
-  beam_width: 30
+  beam_width: 50
   eval_n_batches: 100
   eval_routes_frequency: 100
   max_depth: 6
   test_frac: 0.1
   sort_on: trajectory_prob
   num_centers_to_consider: 3
-  mu: 1.0
-  debug_prior_score: flase
+  mu: 0.5
+  debug_prior_score: false
 model:
   name: "GraphDecisionTransformer"
+  gnn_type: "chemical_gat"
   gnn_dropout: 0.5
   transformer_dropout: 0.5
-  gnn_hidden_size: 128
-  gnn_depth: 2
+  gnn_hidden_size: 256
+  gnn_depth: 3
+  gnn_heads: 4
+  use_bde_as_feature: false
+  use_electronegativity_as_feature: false
   action_tanh: false
   activation_function: relu
   attn_pdrop: 0.02
   embd_pdrop: 0.2
-  hidden_size: 128
-  max_ep_len: 20
-  n_heads: 4
-  n_layers: 13
+  hidden_size: 256
+  max_ep_len: 10
+  n_heads: 8
+  n_layers: 6
   resid_pdrop: 0.08
   tau: 1.0
 optimizer:
-  lr: 0.001
-  weight_decay: 00.3
+  lr: 0.0001
+  weight_decay: 0.0001
 reward:
   building_block_reward_factor: 0
   building_block_scale_with_depth: 2
@@ -50,7 +54,7 @@ reward:
   intermediate_reward_factor: -2
   intermediate_scale_with_depth: 1
 train:
-  batch_size: 256
+  batch_size: 64
   loss: crossEntropyLoss
   n_epochs: 200
   results_path: results/results_1
@@ -58,11 +62,10 @@ train:
   patience: 10
   use_learned_reward: false
   accessibility_predictor_path: reward/accessibility_predictor.pth
-  center_loss_weight: 150
-  lambda_atom: 10
-  lambda_bond: 5
+  lambda_atom: 1
+  lambda_bond: 1
   activity_threshold: 0.1
-ccdr:
+legacy_ccdr_unused:
   bde_threshold: 360.0 #键能硬门控阈值
   s_single: 1.0 #单键约束系数
   s_double: 1.2 #双键约束系数

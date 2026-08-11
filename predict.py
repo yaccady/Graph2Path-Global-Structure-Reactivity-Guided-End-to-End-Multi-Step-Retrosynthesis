@@ -4,8 +4,8 @@ import yaml
 import time
 import os
 
-from retrosynformer.inference import RoutePredictor
-from retrosynformer.runner import (
+from graph2path.inference import RoutePredictor
+from graph2path.runner import (
     read_config,
     init_model,
     init_data,

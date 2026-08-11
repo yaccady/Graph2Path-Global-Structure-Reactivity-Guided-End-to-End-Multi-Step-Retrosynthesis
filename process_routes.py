@@ -1,7 +1,7 @@
 import os
 os.environ['KMP_DUPLICATE_LIB_OK'] = 'TRUE'
 
-from retrosynformer.data import RouteDataset
+from graph2path.data import RouteDataset
 import pandas as pd
 import argparse
 

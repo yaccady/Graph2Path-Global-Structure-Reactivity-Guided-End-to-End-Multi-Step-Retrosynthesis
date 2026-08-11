@@ -13,9 +13,9 @@ from rdkit import Chem
 from rxnutils.routes import base, comparison
 from torch_geometric.data import Batch
 
-from retrosynformer.data import smiles_to_pyg_graph, mol_to_pyg_graph
-from retrosynformer.environment import RetroGymEnvironment
-from retrosynformer.utils import reward_functions, utils
+from .data import smiles_to_pyg_graph, mol_to_pyg_graph
+from .environment import RetroGymEnvironment
+from .utils import reward_functions, utils
 
 
 class RoutePredictor:

@@ -1,3 +1,9 @@
+"""Legacy Chemical GAT module retained for compatibility.
+
+The paper-aligned model imports the maintained implementation from
+``graph2path.models.chemical_gat``.
+"""
+
 import torch
 import torch.nn as nn
 from torch_geometric.nn import MessagePassing

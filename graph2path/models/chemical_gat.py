@@ -34,12 +34,16 @@ class ChemicalBiasGATLayer(MessagePassing):
         # 3. Bias (Optional but recommended for GAT)
         self.bias = nn.Parameter(torch.Tensor(heads * out_channels))
 
-        # 4. MLP to compute the chemical bias from continuous edge features
-        self.chemical_bias_mlp = nn.Sequential(
-            nn.Linear(edge_dim_cont, 16),
-            nn.ReLU(),
-            nn.Linear(16, heads)
-        )
+        # Optional bias from non-constant continuous edge features. The
+        # paper-aligned profile disables this branch because the available BDE
+        # channel is constant in the evaluated data path.
+        self.chemical_bias_mlp = None
+        if edge_dim_cont > 0:
+            self.chemical_bias_mlp = nn.Sequential(
+                nn.Linear(edge_dim_cont, 16),
+                nn.ReLU(),
+                nn.Linear(16, heads),
+            )
         
         self.leaky_relu = nn.LeakyReLU(0.2)
         self.reset_parameters()
@@ -50,11 +54,12 @@ class ChemicalBiasGATLayer(MessagePassing):
         glorot(self.att_dst)
         zeros(self.bias)
         # Init MLP weights using Xavier
-        for layer in self.chemical_bias_mlp:
-            if isinstance(layer, nn.Linear):
-                nn.init.xavier_uniform_(layer.weight)
-                if layer.bias is not None:
-                    zeros(layer.bias)
+        if self.chemical_bias_mlp is not None:
+            for layer in self.chemical_bias_mlp:
+                if isinstance(layer, nn.Linear):
+                    nn.init.xavier_uniform_(layer.weight)
+                    if layer.bias is not None:
+                        zeros(layer.bias)
 
     def forward(self, x, edge_index, edge_attr_cont):
         H, C = self.heads, self.out_channels
@@ -87,9 +92,12 @@ class ChemicalBiasGATLayer(MessagePassing):
         # 1. Calculate semantic attention logits (Standard GAT logic)
         semantic_logits = alpha_i + alpha_j
         
-        # 2. Calculate chemical bias (Your Innovation)
-        # [E, edge_dim] -> [E, H]
-        chemical_bias = self.chemical_bias_mlp(edge_attr_cont)
+        # 2. Add a continuous-feature bias only when a non-constant channel is
+        # explicitly enabled. Otherwise this is a standard graph-attention logit.
+        if self.chemical_bias_mlp is None or edge_attr_cont is None:
+            chemical_bias = torch.zeros_like(semantic_logits)
+        else:
+            chemical_bias = self.chemical_bias_mlp(edge_attr_cont)
         
         # 3. Inject bias into logits
         # This is where Physics meets Deep Learning

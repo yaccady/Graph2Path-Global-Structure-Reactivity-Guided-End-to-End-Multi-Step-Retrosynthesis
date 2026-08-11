@@ -5,7 +5,6 @@ from torch_geometric.nn import global_mean_pool
 import torch.nn.utils.rnn as rnn_utils
 from torch_scatter import scatter_mean, scatter_max, scatter_std
 
-from .models.g2e_gnn import G2E_MPNEncoder
 from .models.chemical_gat import ChemicalGATEncoder
 from .utils.g2e_mol_features import ATOM_SYMBOL_LIST, DEGREES, FORMAL_CHARGE, HYBRIDIZATION, VALENCE, NUM_Hs, CHIRALTAG, ATOM_MAP_NUMS, BOND_TYPES, BONDSTEREO
 
@@ -27,35 +26,32 @@ class GraphDecisionTransformer(nn.Module):
         gnn_dropout_rate = model_config.get("gnn_dropout", 0.1)
         transformer_dropout_rate = model_config.get("transformer_dropout", 0.1)
 
-        self.use_bde_feature = self.config["model"]["use_bde_as_feature"]
-        self.use_chi_feature = self.config["model"]["use_electronegativity_as_feature"]
+        self.use_bde_feature = model_config.get("use_bde_as_feature", False)
+        self.use_chi_feature = model_config.get("use_electronegativity_as_feature", False)
 
         # --- Atom Embeddings ---
-        # Note: G2E_MPNEncoder handles its own embeddings internally. 
-        # We need to tell it about the extra continuous features.
+        # Constant electronegativity and bond-energy channels are disabled in the
+        # paper-aligned profile, so only non-constant continuous channels are used.
         atom_cont_dim = 1 if self.use_chi_feature else 0
         edge_cont_dim = 1 if self.use_bde_feature else 0
 
         # --- GNN encoder (produces atom embeddings ONLY) ---
-        self.gnn_type = model_config.get("gnn_type") # Default to original mpn
-        if self.gnn_type == "chemical_gat":
-            print("Using Chemical Bias GAT Encoder.")
-            self.gnn_encoder = ChemicalGATEncoder(
-                hidden_size=gnn_hidden_size,
-                depth=gnn_depth,
-                heads=model_config.get("gnn_heads", 4),
-                atom_cont_dim=atom_cont_dim,
-                edge_cont_dim=edge_cont_dim,
-                dropout=gnn_dropout_rate
+        self.gnn_type = model_config.get("gnn_type", "chemical_gat")
+        if self.gnn_type != "chemical_gat":
+            raise ValueError(
+                "Graph2Path's paper-aligned implementation requires "
+                "model.gnn_type='chemical_gat'."
             )
-        else:
-            print("Using original G2E MPN Encoder.")
-            self.gnn_encoder = G2E_MPNEncoder(
-                hidden_size=gnn_hidden_size,
-                depth=gnn_depth,
-                atom_cont_dim=atom_cont_dim, # Pass the dimension of continuous atom features
-                dropout=gnn_dropout_rate
-            )
+
+        print("Using Graph2Path Chemical GAT encoder.")
+        self.gnn_encoder = ChemicalGATEncoder(
+            hidden_size=gnn_hidden_size,
+            depth=gnn_depth,
+            heads=model_config.get("gnn_heads", 4),
+            atom_cont_dim=atom_cont_dim,
+            edge_cont_dim=edge_cont_dim,
+            dropout=gnn_dropout_rate,
+        )
         self.gnn_dropout = nn.Dropout(gnn_dropout_rate)
 
         # --- Edge Attribute Embeddings and MLP for Edge Embeddings ---
@@ -130,16 +126,13 @@ class GraphDecisionTransformer(nn.Module):
         full_edge_cont_features = states_graph.edge_attr_cont if self.use_bde_feature and hasattr(states_graph, 'edge_attr_cont') else None
         
         # The GNN encoder now takes both categorical and continuous features
-        if self.gnn_type == "chemical_gat":
-            atom_embeds = self.gnn_encoder(
-                states_graph.x_cat, 
-                states_graph.edge_index, 
-                states_graph.edge_attr_cat, 
-                full_atom_cont_features,
-                full_edge_cont_features
-            )
-        else:
-            atom_embeds = self.gnn_encoder(states_graph.x_cat, states_graph.edge_index, states_graph.edge_attr_cat, full_atom_cont_features)
+        atom_embeds = self.gnn_encoder(
+            states_graph.x_cat,
+            states_graph.edge_index,
+            states_graph.edge_attr_cat,
+            full_atom_cont_features,
+            full_edge_cont_features,
+        )
         atom_embeds = self.gnn_dropout(atom_embeds)
         
         # ------------------------------------------------------------
@@ -173,11 +166,11 @@ class GraphDecisionTransformer(nn.Module):
         # ------------------------------------------------------------
         # 3) Predict continuous atom and bond activities
         # ------------------------------------------------------------
-        atom_logits = self.atom_reactivity_head(atom_embeds)
-        bond_logits = self.bond_reactivity_head(edge_embeds)
-        
-        pred_atom_activities = torch.sigmoid(atom_logits)
-        pred_bond_activities = torch.sigmoid(bond_logits)
+        # The hierarchical targets are integer levels (0, 1, ..., d + 1), not
+        # probabilities. Linear outputs therefore match the MSE regression
+        # objective without restricting predictions to the interval [0, 1].
+        pred_atom_activities = self.atom_reactivity_head(atom_embeds)
+        pred_bond_activities = self.bond_reactivity_head(edge_embeds)
 
         # ------------------------------------------------------------
         # 4) Feature Concatenation for state representation (Decision Coupling)

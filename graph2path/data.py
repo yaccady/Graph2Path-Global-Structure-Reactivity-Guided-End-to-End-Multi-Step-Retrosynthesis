@@ -9,11 +9,11 @@ import pandas as pd
 import torch
 from torch.utils.data import Dataset
 from tqdm import tqdm
-from retrosynformer.utils import reward_functions
+from .utils import reward_functions
 from .environment import RetroGymEnvironment
 from .utils import utils
-from retrosynformer.utils import canonicalize_prod
-from retrosynformer.can import canonicalize_prod_for_tree as CanTree
+from .utils import canonicalize_prod
+from .can import canonicalize_prod_for_tree as CanTree
 
 # 我们需要从 g2e_mol_features 导入图特征提取函数, 但不再需要 BOND_FDIM
 from .utils.g2e_mol_features import get_atom_features, get_bond_features

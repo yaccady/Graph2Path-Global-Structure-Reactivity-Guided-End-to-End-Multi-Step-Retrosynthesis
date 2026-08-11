@@ -2,7 +2,7 @@ from typing import List, Tuple, Union
 
 from rdkit import Chem
 
-from retrosyn_base.retrosynformer.utils.g2e_mol_features import get_atom_features, get_bond_features
+from .g2e_mol_features import get_atom_features, get_bond_features
 
 
 class MolGraph:

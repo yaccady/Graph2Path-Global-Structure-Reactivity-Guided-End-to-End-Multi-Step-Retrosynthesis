@@ -15,21 +15,18 @@ from tqdm import tqdm
 import numpy as np
 
 # --- Step 1: Add project root to Python path for cross-directory imports ---
-# This allows us to import modules from the 'retrosyn_base' directory
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 try:
-    from retrosynformer.models.g2e_gnn import G2E_MPNEncoder
-    # --- CORRECTED IMPORTS ---
-    # We need the feature extraction functions, not a graph conversion function
-    from retrosynformer.utils.g2e_mol_features import get_atom_features, get_bond_features
+    from graph2path.models.chemical_gat import ChemicalGATEncoder
+    from graph2path.utils.g2e_mol_features import get_atom_features, get_bond_features
 except ImportError as e:
-    print("Error: Could not import necessary modules from 'retrosyn_base'.")
-    print("Please ensure that the 'retrosyn_base' directory is structured correctly.")
+    print("Error: Could not import Graph2Path modules.")
+    print("Run this script from the Graph2Path repository root.")
     print(f"Original error: {e}")
     sys.exit(1)
 
-# --- Step 2: NEW Graph Conversion Function (Copied from retrosyn_base/retrosynformer/data.py) ---
+# --- Step 2: Graph conversion consistent with the main Graph2Path encoder ---
 from rdkit import Chem
 from torch_geometric.data import Data
 
@@ -43,8 +40,8 @@ def smiles_to_pyg_graph(smiles: str):
         return None
 
     # Get node features
-    atom_features = [get_atom_features(atom) for atom in mol.GetAtoms()]
-    x = torch.tensor(atom_features, dtype=torch.long)
+    atom_features = [get_atom_features(atom, electronegativity_map=None)[0] for atom in mol.GetAtoms()]
+    x_cat = torch.tensor(atom_features, dtype=torch.long)
 
     # Get edge features and edge index
     edge_indices = []
@@ -56,20 +53,25 @@ def smiles_to_pyg_graph(smiles: str):
         edge_indices.append((i, j))
         edge_indices.append((j, i))
         
-        bond_feats = get_bond_features(bond)
+        bond_feats = get_bond_features(bond, bond_energy_map=None)[0]
         edge_features.append(bond_feats)
         edge_features.append(bond_feats)
     
     if not edge_indices: # Handle single-atom molecules
         edge_index = torch.empty((2, 0), dtype=torch.long)
-        edge_attr = torch.empty((0, len(get_bond_features(mol.GetBonds()[0])) if mol.GetNumBonds() > 0 else 4), dtype=torch.long)
+        edge_attr_cat = torch.empty((0, 4), dtype=torch.long)
     else:
         edge_index = torch.tensor(edge_indices, dtype=torch.long).t().contiguous()
-        edge_attr = torch.tensor(edge_features, dtype=torch.long)
+        edge_attr_cat = torch.tensor(edge_features, dtype=torch.long)
     
     # NOTE: The main project's GNN does not use edge_attr, but we include it
     # for completeness, matching the data.py implementation.
-    graph_obj = Data(x=x, edge_index=edge_index, edge_attr=edge_attr, smiles=smiles)
+    graph_obj = Data(
+        x_cat=x_cat,
+        edge_index=edge_index,
+        edge_attr_cat=edge_attr_cat,
+        smiles=smiles,
+    )
     
     return graph_obj
 
@@ -82,7 +84,13 @@ class AccessibilityPredictor(nn.Module):
     def __init__(self, gnn_hidden_size=256, gnn_depth=3):
         super().__init__()
         # Use the same GNN encoder as the main model for compatibility
-        self.gnn_encoder = G2E_MPNEncoder(hidden_size=gnn_hidden_size, depth=gnn_depth)
+        self.gnn_encoder = ChemicalGATEncoder(
+            hidden_size=gnn_hidden_size,
+            depth=gnn_depth,
+            heads=4,
+            atom_cont_dim=0,
+            edge_cont_dim=0,
+        )
         
         # A simple MLP regression head to predict a single score
         self.regression_head = nn.Sequential(
@@ -99,7 +107,13 @@ class AccessibilityPredictor(nn.Module):
         'data' is a PyTorch Geometric Batch object.
         """
         # Get node-level embeddings from the GNN
-        node_embeddings = self.gnn_encoder(data)
+        node_embeddings = self.gnn_encoder(
+            data.x_cat,
+            data.edge_index,
+            data.edge_attr_cat,
+            None,
+            None,
+        )
         
         # Aggregate node embeddings to get a single graph-level embedding
         graph_embedding = global_mean_pool(node_embeddings, data.batch)

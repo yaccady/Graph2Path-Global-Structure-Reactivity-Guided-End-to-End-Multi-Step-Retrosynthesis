@@ -7,11 +7,10 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
-from transformers import DecisionTransformerConfig, DecisionTransformerModel
-
-from retrosynformer.data import RouteDatasetTorch, collate_fn
-from retrosynformer.trainer import RetroTrainer
-from retrosynformer.utils import evaluation, reward_functions, utils
+from graph2path.graph_transformer import GraphDecisionTransformer
+from graph2path.data import RouteDatasetTorch, collate_fn
+from graph2path.trainer import RetroTrainer
+from graph2path.utils import evaluation, reward_functions, utils
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -178,19 +177,14 @@ def create_dataloaders(datasets, config, shuffle=False):
 
 
 def init_model(config, model_path=None):
+    model_name = config.get("model", {}).get("name", "GraphDecisionTransformer")
+    if model_name != "GraphDecisionTransformer":
+        raise ValueError(
+            "The paper-aligned training entry point requires "
+            "model.name='GraphDecisionTransformer'."
+        )
 
-    dt_config = DecisionTransformerConfig()
-    dt_config.act_dim = config["dataset"]["action_dim"]
-    state_dim = int(config["dataset"]["fp_dim"] * config["dataset"]["n_in_state"])
-    dt_config.state_dim = state_dim
-    dt_config.max_ep_len = config["model"]["max_ep_len"]
-    dt_config.hidden_size = config["model"]["hidden_size"]
-    dt_config.n_layers = config["model"]["n_layers"]
-    dt_config.n_heads = config["model"]["n_heads"]
-    dt_config.activation_function = config["model"]["activation_function"]
-    dt_config.action_tanh = config["model"]["action_tanh"]
-
-    model = DecisionTransformerModel(dt_config)
+    model = GraphDecisionTransformer(config)
     if model_path:
         model.load_state_dict(torch.load(model_path, map_location=torch.device(DEVICE)))
     return model
@@ -241,4 +235,4 @@ if __name__ == "__main__":
     main(
         config_path=args.config_path,
     )
-#python retrosynformer/runner.py -c results/config.yaml
+# python runner.py -c results/config.yaml
